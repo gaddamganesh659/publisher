@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Gemini → GitHub Publisher</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: { ink: '#070711', violet: '#8b5cf6', cyan: '#22d3ee' },
+        fontFamily: { sans: ['ui-sans-serif','system-ui','-apple-system','Segoe UI','Roboto','Helvetica Neue','Arial','sans-serif'] }
+      }
+    }
+  };
+</script>
+<style>
+  :root{
+    --stroke: rgba(255,255,255,.10);
+    --stroke-strong: rgba(255,255,255,.18);
+    --violet: #8b5cf6;
+    --cyan: #22d3ee;
+    --pink: #f472b6;
+    --muted: #9a9ab4;
+  }
+  *{ -webkit-tap-highlight-color: transparent; }
+  html{ scrollbar-gutter: stable; }
+  body{
+    background:#070711;
+    color:#e9e9f2;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  .orbs{ position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+  .orb{ position:absolute; border-radius:9999px; filter:blur(90px); opacity:.42; }
+  .orb-a{ width:46vw; height:46vw; min-width:340px; min-height:340px; left:-10vw; top:-14vw; background:radial-gradient(circle,#7c3aed,transparent 70%); }
+  .orb-b{ width:40vw; height:40vw; min-width:300px; min-height:300px; right:-8vw; top:6vh; background:radial-gradient(circle,#0891b2,transparent 70%); opacity:.34; }
+  .orb-c{ width:52vw; height:52vw; min-width:320px; min-height:320px; left:22vw; bottom:-24vw; background:radial-gradient(circle,#db2777,transparent 70%); opacity:.22; }
+  .grid-lines{
+    position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px),linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(ellipse at 50% 0%, #000 35%, transparent 78%);
+    -webkit-mask-image:radial-gradient(ellipse at 50% 0%, #000 35%, transparent 78%);
+  }
+  .glass{
+    background:linear-gradient(158deg, rgba(255,255,255,.078), rgba(255,255,255,.028));
+    border:1px solid var(--stroke);
+    border-radius:20px;
+    backdrop-filter:blur(18px) saturate(150%);
+    -webkit-backdrop-filter:blur(18px) saturate(150%);
+    box-shadow:0 24px 70px -28px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.07);
+  }
+  .glass-soft{
+    background:rgba(255,255,255,.042);
+    border:1px solid rgba(255,255,255,.075);
+    border-radius:14px;
+  }
+  .label{ font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:#9a9ab4; font-weight:700; }
+  .input{
+    width:100%; background:rgba(6,6,16,.62); border:1px solid rgba(255,255,255,.10);
+    border-radius:12px; padding:.58rem .78rem; color:#f0f0f7; font-size:13.5px; line-height:1.45;
+    outline:none; transition:border-color .16s, box-shadow .16s, background .16s;
+  }
+  .input::placeholder{ color:#5d5d75; }
+  .input:focus{ border-color:rgba(139,92,246,.75); box-shadow:0 0 0 3px rgba(139,92,246,.16); background:rgba(6,6,16,.85); }
+  textarea.input{ resize:vertical; }
+  .mono{ font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:.45rem;
+    border-radius:12px; padding:.6rem .95rem; font-size:13px; font-weight:650; letter-spacing:.01em;
+    border:1px solid transparent; cursor:pointer; transition:transform .12s, box-shadow .16s, background .16s, border-color .16s, opacity .16s;
+    white-space:nowrap; user-select:none;
+  }
+  .btn:active:not(:disabled){ transform:translateY(1px) scale(.995); }
+  .btn:disabled{ opacity:.45; cursor:not-allowed; }
+  .btn:focus-visible{ outline:2px solid rgba(139,92,246,.85); outline-offset:2px; }
+  .btn-primary{
+    background:linear-gradient(135deg,#a78bfa 0%, #8b5cf6 45%, #22d3ee 100%);
+    color:#08080f; box-shadow:0 10px 26px -12px rgba(139,92,246,.9), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .btn-primary:hover:not(:disabled){ box-shadow:0 14px 34px -12px rgba(34,211,238,.75), inset 0 1px 0 rgba(255,255,255,.4); }
+  .btn-ghost{ background:rgba(255,255,255,.05); border-color:rgba(255,255,255,.12); color:#dcdce9; }
+  .btn-ghost:hover:not(:disabled){ background:rgba(255,255,255,.10); border-color:rgba(255,255,255,.2); }
+  .btn-danger{ background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.35); color:#fda4af; }
+  .btn-danger:hover:not(:disabled){ background:rgba(244,63,94,.2); }
+  .btn-xs{ padding:.34rem .6rem; font-size:11.5px; border-radius:9px; }
+  .tab{
+    position:relative; padding:.55rem .95rem; border-radius:11px; font-size:13px; font-weight:600;
+    color:#9a9ab4; cursor:pointer; border:1px solid transparent; transition:.16s; white-space:nowrap;
+  }
+  .tab:hover{ color:#e6e6f2; background:rgba(255,255,255,.05); }
+  .tab[aria-selected="true"]{
+    color:#fff; background:rgba(255,255,255,.10); border-color:rgba(255,255,255,.14);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 22px -14px #000;
+  }
+  .tab[aria-selected="true"]::after{
+    content:""; position:absolute; left:22%; right:22%; bottom:-1px; height:2px; border-radius:2px;
+    background:linear-gradient(90deg,var(--violet),var(--cyan));
+  }
+  .badge{ display:inline-flex; align-items:center; gap:.35rem; font-size:11px; font-weight:650; padding:.24rem .55rem; border-radius:999px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); color:#a8a8c0; }
+  .badge .dot{ width:6px; height:6px; border-radius:999px; background:#5b5b74; box-shadow:0 0 0 3px rgba(255,255,255,.04); }
+  .badge.on{ color:#86efac; border-color:rgba(34,197,94,.35); background:rgba(34,197,94,.10); }
+  .badge.on .dot{ background:#22c55e; }
+  .badge.warn{ color:#fcd34d; border-color:rgba(250,204,21,.32); background:rgba(250,204,21,.09); }
+  .badge.warn .dot{ background:#facc15; }
+  .badge.bad{ color:#fda4af; border-color:rgba(244,63,94,.34); background:rgba(244,63,94,.10); }
+  .badge.bad .dot{ background:#f43f5e; }
+  .toast{
+    display:flex; align-items:flex-start; gap:.65rem; padding:.75rem .85rem; border-radius:14px;
+    background:rgba(16,16,30,.92); border:1px solid rgba(255,255,255,.13);
+    box-shadow:0 20px 45px -20px rgba(0,0,0,.95); backdrop-filter:blur(14px);
+    font-size:13px; line-height:1.4; color:#e9e9f2; max-width:min(92vw,420px);
+    animation:toast-in .22s cubic-bezier(.2,.9,.3,1.1);
+  }
+  .toast.out{ animation:toast-out .18s ease forwards; }
+  .toast .bar{ width:3px; border-radius:3px; align-self:stretch; flex:none; background:var(--violet); }
+  .toast.ok .bar{ background:#22c55e; }
+  .toast.err .bar{ background:#f43f5e; }
+  .toast.info .bar{ background:#38bdf8; }
+  @keyframes toast-in{ from{ opacity:0; transform:translateY(10px) scale(.97); } to{ opacity:1; transform:none; } }
+  @keyframes toast-out{ to{ opacity:0; transform:translateX(18px) scale(.98); } }
+  .spinner{ width:14px; height:14px; border-radius:999px; border:2px solid rgba(0,0,0,.25); border-top-color:#08080f; animation:spin .7s linear infinite; }
+  .spinner.light{ border-color:rgba(255,255,255,.25); border-top-color:#fff; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .link{ color:#7dd3fc; text-decoration:underline; text-underline-offset:2px; }
+  .link:hover{ color:#bae6fd; }
+  ::-webkit-scrollbar{ width:10px; height:10px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  ::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.14); border-radius:99px; border:2px solid transparent; background-clip:content-box; }
+  ::-webkit-scrollbar-thumb:hover{ background:rgba(255,255,255,.24); background-clip:content-box; }
+  .editor-wrap{ position:relative; }
+  #editor{
+    width:100%; min-height:min(56vh,560px); background:rgba(4,4,12,.72); border:1px solid rgba(255,255,255,.10);
+    border-radius:14px; padding:.9rem 1rem; color:#dfe1ea; font-size:12.5px; line-height:1.6;
+    tab-size:2; resize:vertical; outline:none; white-space:pre; overflow:auto;
+  }
+  #editor:focus{ border-color:rgba(34,211,238,.5); box-shadow:0 0 0 3px rgba(34,211,238,.12); }
+  #preview{ width:100%; height:min(64vh,640px); border:1px solid rgba(255,255,255,.1); border-radius:14px; background:#0b0b14; }
+  .modal-backdrop{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:flex-start; justify-content:center;
+    padding:clamp(.75rem,3vw,2.5rem) 1rem; overflow-y:auto;
+    background:rgba(3,3,10,.72); backdrop-filter:blur(6px); animation:fade .16s ease;
+  }
+  .modal-card{ width:100%; max-width:720px; animation:pop .2s cubic-bezier(.2,.9,.3,1.05); }
+  @keyframes fade{ from{opacity:0} to{opacity:1} }
+  @keyframes pop{ from{ opacity:0; transform:translateY(12px) scale(.985);} to{ opacity:1; transform:none;} }
+  .step-num{
+    flex:none; width:26px; height:26px; border-radius:9px; display:grid; place-items:center;
+    font-size:12px; font-weight:800; color:#08080f; background:linear-gradient(135deg,#a78bfa,#22d3ee);
+  }
+  .kbd{ font-family:ui-monospace,Menlo,monospace; font-size:11px; padding:.1rem .35rem; border-radius:5px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); }
+  code.inline{ font-family:ui-monospace,Menlo,monospace; font-size:12px; padding:.1rem .35rem; border-radius:5px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09); color:#c4b5fd; }
+  .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:.001s !important; transition-duration:.001s !important; } }
+</style>
+</head>
+<body>
+<div class="orbs" aria-hidden="true">
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
+</div>
+<div class="grid-lines" aria-hidden="true"></div>
+
+<div class="mx-auto w-full max-w-6xl px-3 sm:px-5 py-4 sm:py-7">
+
+  <!-- Header -->
+  <header class="glass px-4 sm:px-5 py-3.5 sm:py-4 mb-3.5">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="shrink-0 w-10 h-10 rounded-xl grid place-items-center" style="background:linear-gradient(135deg,#a78bfa,#22d3ee);box-shadow:0 10px 26px -12px rgba(139,92,246,.9)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#08080f" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 17"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-[15px] sm:text-lg font-extrabold tracking-tight leading-tight truncate">Gemini <span class="text-slate-500">→</span> GitHub Publisher</h1>
+          <p class="text-[11.5px] sm:text-xs text-slate-400 leading-tight">Generate a page with Gemini, push it to GitHub Pages.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+        <button id="btnGuide" class="btn btn-ghost w-full sm:w-auto" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+          Setup Guide
+        </button>
+        <button id="btnSettingsToggle" class="btn btn-ghost w-full sm:w-auto" type="button" aria-expanded="false" aria-controls="settingsPanel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9c.24.6.82 1 1.46 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          Settings
+        </button>
+        <button id="btnPublish" data-label="Publish" data-busy="Publishing…" class="btn btn-primary col-span-2 sm:col-auto w-full sm:w-auto" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          <span class="btn-text">Publish</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Settings panel -->
+  <section id="settingsPanel" class="glass p-4 sm:p-5 mb-3.5 hidden" aria-label="Settings">
+    <div class="flex items-start justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-sm font-bold tracking-tight">Settings</h2>
+        <p class="text-[11.5px] text-slate-400 mt-0.5">Stored in this browser only. Nothing is sent anywhere except Google and GitHub.</p>
+      </div>
+      <button id="btnSettingsClose" class="btn btn-ghost btn-xs" type="button" aria-label="Close settings">Close</button>
+    </div>
+
+    <div class="grid gap-3.5 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <label class="label block mb-1.5" for="inGeminiKey">Gemini API key</label>
+        <div class="flex gap-2">
+          <input id="inGeminiKey" class="input mono" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+          <button class="btn btn-ghost px-3" type="button" data-toggle="inGeminiKey" aria-label="Show API key">Show</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="label block mb-1.5" for="inModel">Gemini model id</label>
+        <input id="inModel" class="input mono" type="text" placeholder="gemini-2.5-flash" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div>
+        <label class="label block mb-1.5" for="inBranch">Branch</label>
+        <input id="inBranch" class="input mono" type="text" placeholder="main" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="sm:col-span-2">
+        <label class="label block mb-1.5" for="inGhToken">GitHub fine-grained token <span class="text-slate-500 normal-case tracking-normal font-medium">(Contents: read and write)</span></label>
+        <div class="flex gap-2">
+          <input id="inGhToken" class="input mono" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" />
+          <button class="btn btn-ghost px-3" type="button" data-toggle="inGhToken" aria-label="Show GitHub token">Show</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="label block mb-1.5" for="inOwner">Owner username</label>
+        <input id="inOwner" class="input mono" type="text" placeholder="octocat" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div>
+        <label class="label block mb-1.5" for="inRepo">Repository name</label>
+        <input id="inRepo" class="input mono" type="text" placeholder="my-site" autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="sm:col-span-2">
+        <label class="label block mb-1.5" for="inPath">File path in repo</label>
+        <input id="inPath" class="input mono" type="text" placeholder="index.html" autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mt-4">
+      <label class="flex items-center gap-2.5 cursor-pointer select-none">
+        <input id="inSave" type="checkbox" class="w-4 h-4 rounded accent-violet-500" checked />
+        <span class="text-[12.5px] text-slate-300">Save locally</span>
+      </label>
+      <div class="flex-1"></div>
+      <button id="btnTest" data-label="Test Connection" data-busy="Testing…" class="btn btn-ghost" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg>
+        <span class="btn-text">Test Connection</span>
+      </button>
+      <button id="btnSave" class="btn btn-primary" type="button">Save</button>
+      <button id="btnClear" class="btn btn-danger" type="button">Clear</button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 mt-3.5">
+      <span id="badgeGemini" class="badge"><span class="dot"></span>Gemini key not set</span>
+      <span id="badgeToken" class="badge"><span class="dot"></span>GitHub token not set</span>
+      <span id="badgeRepo" class="badge"><span class="dot"></span>No repo set</span>
+      <span id="badgeStore" class="badge"><span class="dot"></span>Session only</span>
+    </div>
+
+    <div id="connResult" class="hidden mt-3 rounded-xl px-3.5 py-2.5 text-[12.5px] leading-relaxed"></div>
+  </section>
+
+  <!-- Tabs -->
+  <div class="glass px-2 py-2 mb-3.5 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Workspace tabs" style="scrollbar-width:none">
+    <button class="tab" role="tab" id="tab-btn-prompt" aria-controls="panel-prompt" aria-selected="true" data-tab="prompt">1 · Prompt &amp; Generate</button>
+    <button class="tab" role="tab" id="tab-btn-editor" aria-controls="panel-editor" aria-selected="false" data-tab="editor">2 · Code Editor</button>
+    <button class="tab" role="tab" id="tab-btn-preview" aria-controls="panel-preview" aria-selected="false" data-tab="preview">3 · Live Preview</button>
+  </div>
+
+  <main>
+    <!-- Panel 1: Prompt -->
+    <section id="panel-prompt" role="tabpanel" aria-labelledby="tab-btn-prompt" class="glass p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <label class="label" for="promptInput">What should Gemini build?</label>
+        <span class="text-[11px] text-slate-500"><span class="kbd">Ctrl</span> + <span class="kbd">Enter</span> to generate</span>
+      </div>
+      <textarea id="promptInput" class="input" rows="7" placeholder="Describe the page you want. Example: a landing page for my school coding club with a dark theme, a hero section, a schedule table and a contact form."></textarea>
+
+      <div class="mt-3">
+        <div class="label mb-1.5">Presets</div>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-ghost btn-xs" type="button" data-preset="game">2D neon canvas game</button>
+          <button class="btn btn-ghost btn-xs" type="button" data-preset="portfolio">Portfolio site</button>
+          <button class="btn btn-ghost btn-xs" type="button" data-preset="pomodoro">Pomodoro timer</button>
+        </div>
+      </div>
+
+      <div class="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div>
+          <label class="label block mb-1.5" for="commitInput">Commit message</label>
+          <input id="commitInput" class="input" type="text" placeholder="Update site from Gemini → GitHub Publisher" autocomplete="off" />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnGenerate" data-label="Generate Code" data-busy="Generating…" class="btn btn-ghost" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+            <span class="btn-text">Generate Code</span>
+          </button>
+          <button id="btnGenPublish" data-label="Generate &amp; Publish" data-busy="Generating…" class="btn btn-primary" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            <span class="btn-text">Generate &amp; Publish</span>
+          </button>
+        </div>
+      </div>
+      <p id="genStatus" class="text-[11.5px] text-slate-400 mt-3 min-h-[1.1rem]"></p>
+    </section>
+
+    <!-- Panel 2: Editor -->
+    <section id="panel-editor" role="tabpanel" aria-labelledby="tab-btn-editor" class="glass p-4 sm:p-5 hidden">
+      <div class="flex flex-wrap items-center gap-2 mb-2.5">
+        <div class="label mr-auto">HTML editor</div>
+        <span id="counter" class="text-[11.5px] text-slate-400 mono">0 lines · 0.0 KB</span>
+      </div>
+      <div class="editor-wrap">
+        <textarea id="editor" class="mono" spellcheck="false" autocomplete="off" placeholder="<!DOCTYPE html>&#10;<html>…" aria-label="HTML code editor"></textarea>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button id="btnUpload" class="btn btn-ghost" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          Upload .html
+        </button>
+        <input id="fileInput" type="file" accept=".html,.htm,text/html" class="hidden" />
+        <button id="btnCopy" class="btn btn-ghost" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy
+        </button>
+        <button id="btnDownload" class="btn btn-ghost" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          Download
+        </button>
+        <div class="flex-1"></div>
+        <button id="btnPreviewRefresh" class="btn btn-ghost" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Refresh preview
+        </button>
+      </div>
+    </section>
+
+    <!-- Panel 3: Preview -->
+    <section id="panel-preview" role="tabpanel" aria-labelledby="tab-btn-preview" class="glass p-4 sm:p-5 hidden">
+      <div class="flex flex-wrap items-center gap-2 mb-2.5">
+        <div class="label mr-auto">Live preview <span class="normal-case tracking-normal font-medium text-slate-500">(sandboxed)</span></div>
+        <button id="btnReload" class="btn btn-ghost btn-xs" type="button">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          Reload
+        </button>
+        <button id="btnEditFromPreview" class="btn btn-ghost btn-xs" type="button">Edit code</button>
+      </div>
+      <iframe id="preview" title="Live preview of generated page" sandbox="allow-scripts allow-forms allow-modals allow-popups"></iframe>
+    </section>
+  </main>
+
+  <!-- Publish result banner -->
+  <section id="successBanner" class="hidden mt-3.5 rounded-2xl p-4" style="background:linear-gradient(140deg,rgba(34,197,94,.16),rgba(34,211,238,.08));border:1px solid rgba(34,197,94,.35);box-shadow:0 20px 50px -30px rgba(34,197,94,.6)" aria-live="polite">
+    <div class="flex items-start gap-3">
+      <div class="shrink-0 w-8 h-8 rounded-lg grid place-items-center" style="background:rgba(34,197,94,.22);border:1px solid rgba(34,197,94,.4)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="text-[13px] font-bold text-emerald-200">Published to GitHub</div>
+        <a id="bannerLink" href="#" target="_blank" rel="noopener" class="block mt-1 text-[13px] font-semibold text-emerald-100 underline underline-offset-2 break-all hover:text-white">—</a>
+        <p class="text-[11.5px] text-emerald-200/70 mt-1">Pages can take up to a minute to update on the first publish.</p>
+        <div class="flex flex-wrap gap-2 mt-2.5">
+          <button id="btnBannerCopy" class="btn btn-ghost btn-xs" type="button">Copy URL</button>
+          <a id="bannerCommit" class="btn btn-ghost btn-xs" href="#" target="_blank" rel="noopener">View commit</a>
+        </div>
+      </div>
+      <button id="btnBannerClose" class="btn btn-ghost btn-xs" type="button" aria-label="Dismiss">×</button>
+    </div>
+  </section>
+
+  <!-- Recent publishes -->
+  <section class="glass p-4 sm:p-5 mt-3.5">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <h2 class="text-sm font-bold tracking-tight">Recent publishes</h2>
+      <button id="btnClearRecent" class="btn btn-ghost btn-xs" type="button">Clear list</button>
+    </div>
+    <ul id="recentList" class="space-y-2"></ul>
+    <p id="recentEmpty" class="text-[12.5px] text-slate-500 py-2">Nothing published yet. Generate a page, then hit Publish.</p>
+  </section>
+
+  <footer class="text-center text-[11px] text-slate-600 mt-6 pb-4">
+    Single-file app · your keys never leave this browser except to Google and GitHub.
+  </footer>
+</div>
+
+<!-- Setup guide modal -->
+<div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <div class="modal-card glass p-5 sm:p-6" style="background:rgba(12,12,22,.94)">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h2 id="guideTitle" class="text-base font-extrabold tracking-tight">Setup guide</h2>
+        <p class="text-[12px] text-slate-400 mt-0.5">Three short steps, about five minutes.</p>
+      </div>
+      <button id="btnGuideClose" class="btn btn-ghost btn-xs" type="button" aria-label="Close setup guide">Close</button>
+    </div>
+
+    <div class="mt-5 space-y-5">
+      <div class="flex gap-3">
+        <div class="step-num">1</div>
+        <div class="min-w-0 text-[13px] leading-relaxed text-slate-300">
+          <h3 class="font-bold text-white text-[13.5px]">Get a Gemini API key</h3>
+          <ol class="mt-1.5 space-y-1 list-decimal list-inside marker:text-slate-500">
+            <li>Open <a class="link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API keys</a> and sign in with your Google account.</li>
+            <li>Click <span class="font-semibold text-white">Create API key</span> and pick a project (the default is fine).</li>
+            <li>Copy the key (it starts with <code class="inline">AIza</code>) and paste it into <span class="font-semibold text-white">Settings → Gemini API key</span>.</li>
+          </ol>
+          <p class="mt-1.5 text-[12px] text-slate-400">The free tier is enough to start. If generation fails with a quota message, wait a minute or check your usage in AI Studio.</p>
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <div class="step-num">2</div>
+        <div class="min-w-0 text-[13px] leading-relaxed text-slate-300">
+          <h3 class="font-bold text-white text-[13.5px]">Create a GitHub fine-grained token</h3>
+          <ol class="mt-1.5 space-y-1 list-decimal list-inside marker:text-slate-500">
+            <li>Open <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
+            <li>Under <span class="font-semibold text-white">Repository access</span>, choose <span class="font-semibold text-white">Only select repositories</span> and pick the repo you will publish to (or create one first).</li>
+            <li>Under <span class="font-semibold text-white">Permissions → Repository permissions</span>, set <span class="font-semibold text-white">Contents</span> to <span class="font-semibold text-white">Read and write</span>.</li>
+            <li>Set an expiry, click <span class="font-semibold text-white">Generate token</span>, copy it (<code class="inline">github_pat_…</code>) and paste it into Settings.</li>
+          </ol>
+          <p class="mt-1.5 text-[12px] text-slate-400">A classic token with the <code class="inline">repo</code> scope also works, but fine-grained is safer because it is limited to one repository.</p>
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <div class="step-num">3</div>
+        <div class="min-w-0 text-[13px] leading-relaxed text-slate-300">
+          <h3 class="font-bold text-white text-[13.5px]">Turn on GitHub Pages</h3>
+          <ol class="mt-1.5 space-y-1 list-decimal list-inside marker:text-slate-500">
+            <li>In your repo, open <span class="font-semibold text-white">Settings → Pages</span>.</li>
+            <li>Under <span class="font-semibold text-white">Build and deployment → Source</span>, choose <span class="font-semibold text-white">Deploy from a branch</span>.</li>
+            <li>Pick branch <span class="font-semibold text-white">main</span> and folder <span class="font-semibold text-white">/ (root)</span>, then Save.</li>
+            <li>Publish from this app, then open the live URL it gives you. The first deploy can take a minute or two.</li>
+          </ol>
+          <p class="mt-1.5 text-[12px] text-slate-400">Your site address: <code class="inline">https://USERNAME.github.io/REPO/</code>, or <code class="inline">https://USERNAME.github.io/</code> when the repo is named <code class="inline">USERNAME.github.io</code>.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end mt-6">
+      <button id="btnGuideDone" class="btn btn-primary" type="button">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="fixed z-[80] bottom-3 right-3 sm:bottom-5 sm:right-5 flex flex-col items-end gap-2" aria-live="polite" aria-atomic="false"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------------- config */
+  var LS = {
+    settings: 'ghp.settings.v1',
+    code: 'ghp.code.v1',
+    prompt: 'ghp.prompt.v1',
+    commit: 'ghp.commit.v1',
+    recent: 'ghp.recent.v1'
+  };
+
+  var DEFAULT_SETTINGS = {
+    geminiKey: '',
+    model: 'gemini-2.5-flash',
+    ghToken: '',
+    owner: '',
+    repo: '',
+    branch: 'main',
+    filePath: 'index.html',
+    saveLocally: true
+  };
+
+  var SYS_INSTRUCTION = [
+    'You are a senior front-end engineer.',
+    'Return ONLY a complete, self-contained HTML5 document that starts with <!DOCTYPE html> and ends with </html>.',
+    'Keep all CSS and JS inline: put every style inside a single <style> tag and every script inside <script> tags in that same document.',
+    'Do not reference local files and do not use a build step. External assets are allowed only through public CDNs.',
+    'The layout must be responsive and usable on both phones and desktops.',
+    'Do not include markdown code fences, explanations, or any prose before or after the document.'
+  ].join(' ');
+
+  var PRESETS = {
+    game: 'Build a 2D neon arcade game on a single HTML5 canvas. Dark background with a glowing grid, a player ship or paddle drawn with neon strokes, and fast glowing particles. Support arrow keys and WASD on desktop and touch drag on phones. Include a score counter, three lives, increasing speed as the score climbs, a pause key, and a game-over screen with a restart button. Keep it smooth with requestAnimationFrame and scale the canvas to fit the window.',
+    portfolio: 'Build a modern one-page personal portfolio site for a student developer. Include a hero with name, tagline and two buttons, an about section, a projects grid with four cards that have hover effects, a skills row with tags, and a contact section with a working mailto link. Dark theme with a violet-to-cyan gradient accent, smooth scrolling navigation, subtle scroll-reveal animations and a mobile hamburger menu.',
+    pomodoro: 'Build a Pomodoro timer web app. Big circular countdown ring drawn with SVG or canvas, 25 minute focus and 5 minute short break with a 15 minute long break after four sessions, start/pause/reset buttons, an automatic switch between focus and break with a sound or beep, a session counter, and an editable list of tasks with checkboxes. Save the session count and tasks in localStorage. Dark calm theme, large readable numbers, fully responsive.'
+  };
+
+  var EMPTY_DOC = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>html,body{height:100%;margin:0;background:#0b0b14;color:#8f8fa8;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:grid;place-items:center;text-align:center}' +
+    'div{padding:2rem}strong{display:block;color:#e9e9f2;font-size:15px;margin-bottom:.4rem;font-weight:600}p{font-size:13px;margin:0;line-height:1.5}</style></head>' +
+    '<body><div><strong>Nothing to preview yet</strong><p>Generate a page in the Prompt tab, or paste HTML in the editor.</p></div></body></html>';
+
+  /* --------------------------------------------------------------- helpers */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function safeParse(raw, fallback) {
+    if (!raw) return fallback;
+    try { var v = JSON.parse(raw); return (v === null || v === undefined) ? fallback : v; }
+    catch (e) { return fallback; }
+  }
+  function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function lsSet(key, value) {
+    try { localStorage.setItem(key, value); return true; }
+    catch (e) { return false; }
+  }
+  function lsDel(key) { try { localStorage.removeItem(key); } catch (e) {} }
+
+  function toBase64Utf8(str) {
+    var bytes = new TextEncoder().encode(str);
+    var binary = '';
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function fromBase64Utf8(b64) {
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeRepoPath(path) {
+    return String(path).replace(/^\/+/, '').split('/').filter(function (p) { return p.length > 0; })
+      .map(function (p) { return encodeURIComponent(p); }).join('/');
+  }
+
+  function pagesUrl(owner, repo, path) {
+    var isUserSite = String(repo).toLowerCase() === (String(owner).toLowerCase() + '.github.io');
+    var base = isUserSite ? ('https://' + owner + '.github.io/') : ('https://' + owner + '.github.io/' + repo + '/');
+    var clean = String(path || '').replace(/^\/+/, '');
+    if (!clean || clean.toLowerCase() === 'index.html') return base;
+    return base + clean.split('/').map(function (p) { return encodeURIComponent(p); }).join('/');
+  }
+
+  function stripFences(raw) {
+    var t = String(raw == null ? '' : raw).replace(/\r\n/g, '\n').trim();
+    t = t.replace(/^```[a-zA-Z0-9_+-]*[ \t]*\n?/, '');
+    t = t.replace(/\n?```$/, '');
+    var start = t.search(/<!doctype html/i);
+    if (start > 0) t = t.slice(start);
+    else if (start === -1) {
+      var htmlTag = t.search(/<html[\s>]/i);
+      if (htmlTag > 0) t = t.slice(htmlTag);
+    }
+    var end = t.toLowerCase().lastIndexOf('</html>');
+    if (end !== -1) t = t.slice(0, end + '</html>'.length);
+    return t.trim();
+  }
+
+  function timeAgo(ts) {
+    var diff = Math.max(0, Date.now() - ts);
+    var m = Math.floor(diff / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+    var d = Math.floor(h / 24);
+    if (d < 30) return d + (d === 1 ? ' day ago' : ' days ago');
+    return new Date(ts).toLocaleDateString();
+  }
+
+  function basename(path) {
+    var p = String(path || '').replace(/^\/+/, '');
+    var i = p.lastIndexOf('/');
+    return i === -1 ? p : p.slice(i + 1);
+  }
+
+  /* ----------------------------------------------------------------- state */
+  var state = {
+    settings: Object.assign({}, DEFAULT_SETTINGS),
+    recent: [],
+    busy: false
+  };
+
+  var el = {};
+  function cacheEls() {
+    ['settingsPanel','btnSettingsToggle','btnSettingsClose','btnGuide','guideModal','btnGuideClose','btnGuideDone',
+     'inGeminiKey','inModel','inGhToken','inOwner','inRepo','inBranch','inPath','inSave','btnTest','btnSave','btnClear',
+     'badgeGemini','badgeToken','badgeRepo','badgeStore','connResult',
+     'promptInput','commitInput','btnGenerate','btnGenPublish','genStatus',
+     'editor','counter','btnUpload','fileInput','btnCopy','btnDownload','btnPreviewRefresh',
+     'preview','btnReload','btnEditFromPreview',
+     'btnPublish','successBanner','bannerLink','bannerCommit','btnBannerCopy','btnBannerClose',
+     'recentList','recentEmpty','btnClearRecent','toasts'
+    ].forEach(function (id) { el[id] = byId(id); });
+  }
+
+  /* ---------------------------------------------------------------- toasts */
+  function toast(message, type, ms) {
+    type = type || 'info';
+    var host = el.toasts;
+    if (!host) return;
+    var node = document.createElement('div');
+    node.className = 'toast ' + (type === 'success' ? 'ok' : type === 'error' ? 'err' : 'info');
+    node.setAttribute('role', type === 'error' ? 'alert' : 'status');
+
+    var bar = document.createElement('div');
+    bar.className = 'bar';
+    var body = document.createElement('div');
+    body.className = 'flex-1 min-w-0';
+    body.style.wordBreak = 'break-word';
+    body.textContent = message;
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'shrink-0 text-slate-500 hover:text-white leading-none text-base px-1';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.textContent = '×';
+
+    node.appendChild(bar);
+    node.appendChild(body);
+    node.appendChild(close);
+    host.appendChild(node);
+
+    var removed = false;
+    function remove() {
+      if (removed) return;
+      removed = true;
+      node.classList.add('out');
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 200);
+    }
+    close.addEventListener('click', remove);
+    setTimeout(remove, ms || (type === 'error' ? 9000 : 4000));
+  }
+
+  /* ------------------------------------------------------------------ tabs */
+  function setTab(name) {
+    ['prompt', 'editor', 'preview'].forEach(function (t) {
+      var btn = byId('tab-btn-' + t);
+      var panel = byId('panel-' + t);
+      if (!btn || !panel) return;
+      var on = t === name;
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      panel.classList.toggle('hidden', !on);
+    });
+    if (name === 'preview') renderPreview(true);
+    if (name === 'editor') updateCounter();
+  }
+
+  /* -------------------------------------------------------------- settings */
+  function fillForm() {
+    var s = state.settings;
+    el.inGeminiKey.value = s.geminiKey || '';
+    el.inModel.value = s.model || DEFAULT_SETTINGS.model;
+    el.inGhToken.value = s.ghToken || '';
+    el.inOwner.value = s.owner || '';
+    el.inRepo.value = s.repo || '';
+    el.inBranch.value = s.branch || 'main';
+    el.inPath.value = s.filePath || 'index.html';
+    el.inSave.checked = s.saveLocally !== false;
+    updateBadges();
+  }
+
+  function normalizeTarget(s) {
+    var owner = String(s.owner || '').trim().replace(/^@/, '').replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    var repo = String(s.repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    if (owner.indexOf('/') !== -1) {
+      var parts = owner.split('/');
+      owner = parts[0].trim();
+      if (!repo && parts[1]) repo = parts[1].trim();
+    }
+    if (repo.indexOf('/') !== -1) repo = repo.split('/').pop().trim();
+    var branch = String(s.branch || '').trim() || 'main';
+    var path = String(s.filePath || '').trim() || 'index.html';
+    return {
+      geminiKey: String(s.geminiKey || '').trim(),
+      model: String(s.model || '').trim() || DEFAULT_SETTINGS.model,
+      ghToken: String(s.ghToken || '').trim(),
+      owner: owner,
+      repo: repo.replace(/\.git$/i, ''),
+      branch: branch,
+      filePath: path,
+      saveLocally: s.saveLocally !== false
+    };
+  }
+
+  function readForm() {
+    return normalizeTarget({
+      geminiKey: el.inGeminiKey.value,
+      model: el.inModel.value,
+      ghToken: el.inGhToken.value,
+      owner: el.inOwner.value,
+      repo: el.inRepo.value,
+      branch: el.inBranch.value,
+      filePath: el.inPath.value,
+      saveLocally: el.inSave.checked
+    });
+  }
+
+  function persistSettings() {
+    var s = state.settings;
+    if (s.saveLocally) {
+      var ok = lsSet(LS.settings, JSON.stringify(s));
+      if (!ok) toast('This browser refused to save the settings locally. They still work for this session.', 'error');
+    } else {
+      lsDel(LS.settings);
+    }
+    updateBadges();
+  }
+
+  function updateBadges() {
+    var s = state.settings;
+    function set(node, on, onText, offText, warn) {
+      if (!node) return;
+      node.className = 'badge' + (on ? (warn ? ' warn' : ' on') : '');
+      var dot = node.querySelector('.dot');
+      node.textContent = '';
+      if (dot) node.appendChild(dot);
+      node.appendChild(document.createTextNode(on ? onText : offText));
+    }
+    set(el.badgeGemini, !!s.geminiKey, 'Gemini key set', 'Gemini key not set');
+    set(el.badgeToken, !!s.ghToken, 'GitHub token set', 'GitHub token not set');
+    var repoText = (s.owner && s.repo) ? (s.owner + '/' + s.repo) : 'No repo set';
+    set(el.badgeRepo, !!(s.owner && s.repo), repoText, repoText);
+    set(el.badgeStore, s.saveLocally !== false, 'Saved in this browser', 'Session only');
+  }
+
+  function openSettings(open) {
+    var show = open === undefined ? el.settingsPanel.classList.contains('hidden') : open;
+    el.settingsPanel.classList.toggle('hidden', !show);
+    el.btnSettingsToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (show) { el.settingsPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  }
+
+  function connMessage(kind, html) {
+    var box = el.connResult;
+    box.classList.remove('hidden');
+    box.className = 'mt-3 rounded-xl px-3.5 py-2.5 text-[12.5px] leading-relaxed';
+    if (kind === 'ok') {
+      box.style.background = 'rgba(34,197,94,.10)';
+      box.style.border = '1px solid rgba(34,197,94,.35)';
+      box.style.color = '#bbf7d0';
+    } else if (kind === 'bad') {
+      box.style.background = 'rgba(244,63,94,.10)';
+      box.style.border = '1px solid rgba(244,63,94,.35)';
+      box.style.color = '#fecdd3';
+    } else {
+      box.style.background = 'rgba(255,255,255,.05)';
+      box.style.border = '1px solid rgba(255,255,255,.12)';
+      box.style.color = '#d4d4e4';
+    }
+    box.innerHTML = html;
+  }
+
+  /* ----------------------------------------------------------------- modal */
+  function openGuide(open) {
+    var show = open === undefined ? el.guideModal.classList.contains('hidden') : open;
+    el.guideModal.classList.toggle('hidden', !show);
+    document.body.style.overflow = show ? 'hidden' : '';
+    if (show) el.btnGuideClose.focus();
+  }
+
+  /* ---------------------------------------------------------- editor state */
+  function updateCounter() {
+    var text = el.editor.value;
+    var lines = text.length ? text.split('\n').length : 0;
+    var bytes = new TextEncoder().encode(text).length;
+    var kb = bytes / 1024;
+    el.counter.textContent = lines + (lines === 1 ? ' line' : ' lines') + ' · ' + (kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb.toFixed(1) + ' KB');
+  }
+
+  function setEditorCode(code) {
+    el.editor.value = code;
+    updateCounter();
+    lsSet(LS.code, code);
+    renderPreview();
+  }
+
+  function renderPreview() {
+    var code = el.editor.value;
+    el.preview.srcdoc = code.trim() ? code : EMPTY_DOC;
+  }
+
+  function reloadPreview() {
+    var code = el.editor.value.trim() ? el.editor.value : EMPTY_DOC;
+    el.preview.srcdoc = '<!--reloading-->';
+    setTimeout(function () { el.preview.srcdoc = code; }, 60);
+  }
+
+  /* --------------------------------------------------------------- busy ui */
+  var BUSY_IDS = ['btnGenerate', 'btnGenPublish', 'btnPublish', 'btnTest', 'btnSave'];
+  function setBusy(on, activeBtn) {
+    state.busy = !!on;
+    BUSY_IDS.forEach(function (id) {
+      var b = byId(id);
+      if (!b) return;
+      b.disabled = !!on;
+      var label = b.getAttribute('data-label');
+      if (label === null) return;
+      var textEl = b.querySelector('.btn-text');
+      if (!textEl) { b.textContent = label; return; }
+      textEl.textContent = (on && b === activeBtn) ? (b.getAttribute('data-busy') || 'Working…') : label;
+    });
+    document.body.setAttribute('aria-busy', on ? 'true' : 'false');
+  }
+
+  /* --------------------------------------------------------------- gemini */
+  function geminiUrl(s) {
+    var model = String(s.model).replace(/^models\//, '').trim();
+    return 'https://generativelanguage.googleapis.com/v1beta/models/' + model +
+      ':generateContent?key=' + encodeURIComponent(s.geminiKey);
+  }
+
+  function geminiBody(prompt) {
+    return {
+      systemInstruction: { parts: [{ text: SYS_INSTRUCTION }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7 }
+    };
+  }
+
+  function geminiErrorMessage(res, data, raw) {
+    var msg = data && data.error && (data.error.message || data.error.status);
+    if (msg) return 'Gemini ' + res.status + ' — ' + msg;
+    return 'Gemini ' + res.status + (res.statusText ? ' ' + res.statusText : '') + (raw ? ' — ' + raw.slice(0, 160) : '');
+  }
+
+  function extractCode(data) {
+    if (data && data.promptFeedback && data.promptFeedback.blockReason) {
+      throw new Error('Gemini blocked this prompt (' + data.promptFeedback.blockReason + '). Try rewording it.');
+    }
+    var cand = data && data.candidates && data.candidates[0];
+    if (!cand) throw new Error('Gemini returned no candidates. Try again.');
+    var parts = cand.content && cand.content.parts;
+    var text = Array.isArray(parts) ? parts.filter(function (p) { return p && typeof p.text === 'string'; })
+      .map(function (p) { return p.text; }).join('') : '';
+    if (!text.trim()) throw new Error('Gemini returned an empty answer (' + (cand.finishReason || 'no reason given') + ').');
+    return stripFences(text);
+  }
+
+  function generate() {
+    var s = readForm();
+    state.settings = s;
+    var prompt = (el.promptInput.value || '').trim();
+    if (!s.geminiKey) {
+      toast('Add your Gemini API key in Settings first.', 'error');
+      openSettings(true);
+      el.inGeminiKey.focus();
+      return Promise.resolve('');
+    }
+    if (!prompt) {
+      toast('Write a prompt, or tap a preset.', 'error');
+      el.promptInput.focus();
+      return Promise.resolve('');
+    }
+    lsSet(LS.prompt, prompt);
+    el.genStatus.textContent = 'Asking Gemini (' + s.model + ')…';
+    setBusy(true, el.btnGenerate);
+
+    return fetch(geminiUrl(s), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(geminiBody(prompt))
+    }).then(function (res) {
+      return res.text().then(function (raw) {
+        var data = safeParse(raw, null);
+        if (!res.ok) throw new Error(geminiErrorMessage(res, data, raw));
+        var code = extractCode(data);
+        setEditorCode(code);
+        el.genStatus.textContent = 'Generated ' + code.split('\n').length + ' lines · ' + (new TextEncoder().encode(code).length / 1024).toFixed(1) + ' KB';
+        toast('Code generated. Preview updated.', 'success');
+        setTab('preview');
+        return code;
+      });
+    }).catch(function (e) {
+      el.genStatus.textContent = '';
+      toast('Generation failed — ' + e.message, 'error');
+      return '';
+    }).then(function (code) {
+      setBusy(false);
+      return code;
+    });
+  }
+
+  /* --------------------------------------------------------------- github */
+  function ghHeaders(token, withJson) {
+    var h = { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' };
+    if (withJson) h['Content-Type'] = 'application/json';
+    return h;
+  }
+
+  function ghRequest(url, options) {
+    return fetch(url, options).catch(function (e) {
+      throw new Error('Could not reach GitHub. Check your internet connection. (' + e.message + ')');
+    }).then(function (res) {
+      return res.text().catch(function () { return ''; }).then(function (text) {
+        var data = null;
+        if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+        return { ok: res.ok, status: res.status, statusText: res.statusText, data: data, text: text };
+      });
+    });
+  }
+
+  function ghErrorMessage(r) {
+    var msg = r.data && r.data.message;
+    if (!msg && r.data && Array.isArray(r.data.errors) && r.data.errors.length) {
+      msg = r.data.errors.map(function (e) { return e.message || e.code || ''; }).filter(Boolean).join('; ');
+    }
+    var out = 'GitHub ' + r.status + (r.statusText ? ' ' + r.statusText : '');
+    if (msg) out += ' — ' + msg;
+    else if (r.text) out += ' — ' + r.text.slice(0, 160);
+    if (r.status === 401) out += ' (the token looks wrong or has expired)';
+    else if (r.status === 403) out += ' (the token needs Contents: read and write, or you hit a rate limit)';
+    else if (r.status === 404) out += ' (check the owner, the repo name and the branch)';
+    else if (r.status === 409 || r.status === 422) out += ' (the branch may be protected, or the sha is out of date — try again)';
+    return out;
+  }
+
+  function contentsUrl(s) {
+    return 'https://api.github.com/repos/' + encodeURIComponent(s.owner) + '/' +
+      encodeURIComponent(s.repo) + '/contents/' + encodeRepoPath(s.filePath);
+  }
+
+  function commitMessage(s) {
+    var m = (el.commitInput.value || '').trim();
+    if (m) return m;
+    return 'Update ' + (s.filePath || 'index.html') + ' via Gemini → GitHub Publisher';
+  }
+
+  function publish() {
+    var s = readForm();
+    state.settings = s;
+    updateBadges();
+    if (!s.ghToken) {
+      toast('Add your GitHub token in Settings first.', 'error');
+      openSettings(true);
+      el.inGhToken.focus();
+      return Promise.resolve(false);
+    }
+    if (!s.owner || !s.repo) {
+      toast('Add your GitHub owner and repository in Settings first.', 'error');
+      openSettings(true);
+      el.inOwner.focus();
+      return Promise.resolve(false);
+    }
+    var code = el.editor.value;
+    if (!code.trim()) {
+      toast('There is no code to publish yet. Generate a page first.', 'error');
+      return Promise.resolve(false);
+    }
+
+    setBusy(true, el.btnPublish);
+    var url = contentsUrl(s);
+    var sha = null;
+
+    return ghRequest(url + '?ref=' + encodeURIComponent(s.branch), { headers: ghHeaders(s.ghToken, false) })
+      .then(function (getRes) {
+        if (getRes.ok) {
+          sha = getRes.data && getRes.data.sha;
+          if (!sha) throw new Error('GitHub returned this file without a sha, so it cannot be updated.');
+        } else if (getRes.status !== 404) {
+          throw new Error(ghErrorMessage(getRes));
+        }
+        var body = { message: commitMessage(s), content: toBase64Utf8(code), branch: s.branch };
+        if (sha) body.sha = sha;
+        return ghRequest(url, {
+          method: 'PUT',
+          headers: ghHeaders(s.ghToken, true),
+          body: JSON.stringify(body)
+        });
+      })
+      .then(function (putRes) {
+        if (!putRes.ok) throw new Error(ghErrorMessage(putRes));
+        var put = putRes.data || {};
+        var commitSha = put.commit && put.commit.sha;
+        var commitUrl = (put.commit && put.commit.html_url) ||
+          (commitSha ? 'https://github.com/' + s.owner + '/' + s.repo + '/commit/' + commitSha
+                     : 'https://github.com/' + s.owner + '/' + s.repo + '/commits/' + encodeURIComponent(s.branch));
+        var live = pagesUrl(s.owner, s.repo, s.filePath);
+        showBanner(live, commitUrl);
+        addRecent({ live: live, commit: commitUrl, owner: s.owner, repo: s.repo, path: s.filePath, at: Date.now() });
+        toast((sha ? 'Updated ' : 'Created ') + s.filePath + ' on ' + s.branch + '.', 'success');
+        return true;
+      })
+      .catch(function (e) {
+        toast('Publish failed — ' + e.message, 'error', 11000);
+        return false;
+      })
+      .then(function (ok) {
+        setBusy(false);
+        return ok;
+      });
+  }
+
+  /* --------------------------------------------------------------- banner */
+  function showBanner(live, commit) {
+    el.bannerLink.textContent = live;
+    el.bannerLink.href = live;
+    el.bannerCommit.href = commit;
+    el.successBanner.classList.remove('hidden');
+  }
+
+  /* --------------------------------------------------------------- recent */
+  function loadRecent() {
+    var raw = safeParse(lsGet(LS.recent), []);
+    state.recent = Array.isArray(raw) ? raw.filter(function (r) { return r && r.live; }) : [];
+  }
+
+  function addRecent(item) {
+    state.recent = state.recent.filter(function (r) {
+      return !(r.owner === item.owner && r.repo === item.repo && r.path === item.path);
+    });
+    state.recent.unshift(item);
+    state.recent = state.recent.slice(0, 10);
+    if (!lsSet(LS.recent, JSON.stringify(state.recent))) {
+      toast('Published, but the browser would not save the recent list.', 'error');
+    }
+    renderRecent();
+  }
+
+  function renderRecent() {
+    var list = el.recentList;
+    list.textContent = '';
+    el.recentEmpty.classList.toggle('hidden', state.recent.length > 0);
+    state.recent.forEach(function (r) {
+      var li = document.createElement('li');
+      li.className = 'glass-soft px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2';
+      li.innerHTML =
+        '<div class="min-w-0 flex-1">' +
+          '<div class="text-[12.5px] font-semibold truncate">' + esc(r.owner) + '/' + esc(r.repo) + '</div>' +
+          '<div class="text-[11px] text-slate-500 truncate mono">' + esc(r.path) + ' · ' + esc(timeAgo(r.at || Date.now())) + '</div>' +
+        '</div>' +
+        '<div class="flex gap-1.5 shrink-0">' +
+          '<a class="btn btn-ghost btn-xs" href="' + esc(r.live) + '" target="_blank" rel="noopener">Open Live</a>' +
+          (r.commit ? '<a class="btn btn-ghost btn-xs" href="' + esc(r.commit) + '" target="_blank" rel="noopener">View Commit</a>' : '') +
+        '</div>';
+      list.appendChild(li);
+    });
+  }
+
+  /* -------------------------------------------------------------- actions */
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; })
+        .catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function downloadCode() {
+    var code = el.editor.value;
+    if (!code.trim()) { toast('Nothing to download yet.', 'error'); return; }
+    var name = basename(state.settings.filePath) || 'index.html';
+    var blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    toast('Downloaded ' + name, 'success');
+  }
+
+  function testConnection() {
+    var s = readForm();
+    state.settings = s;
+    updateBadges();
+    if (!s.ghToken) { toast('Add your GitHub token first.', 'error'); el.inGhToken.focus(); return; }
+    if (!s.owner || !s.repo) { toast('Add your GitHub owner and repository first.', 'error'); el.inOwner.focus(); return; }
+
+    setBusy(true, el.btnTest);
+    connMessage('info', 'Checking ' + esc(s.owner + '/' + s.repo) + '…');
+
+    ghRequest('https://api.github.com/repos/' + encodeURIComponent(s.owner) + '/' + encodeURIComponent(s.repo),
+      { headers: ghHeaders(s.ghToken, false) })
+      .then(function (r) {
+        if (!r.ok) {
+          connMessage('bad', '✗ ' + esc(ghErrorMessage(r)));
+          toast('Connection failed — ' + ghErrorMessage(r), 'error');
+          return;
+        }
+        var d = r.data || {};
+        var canPush = !!(d.permissions && d.permissions.push);
+        var visibility = d.private ? 'private' : 'public';
+        connMessage(canPush ? 'ok' : 'bad',
+          '<strong>' + (canPush ? '✓ Connected' : '⚠ Connected, but no push permission') + '</strong> · ' +
+          esc(d.full_name || (s.owner + '/' + s.repo)) + ' <span style="opacity:.7">(' + visibility + ')</span><br>' +
+          'Push permission: <strong>' + (canPush ? 'yes' : 'no') + '</strong> · Default branch: <strong>' + esc(d.default_branch || '—') + '</strong>' +
+          (d.permissions ? ' · admin ' + (d.permissions.admin ? 'yes' : 'no') : '') +
+          (canPush ? '' : '<br>Set the token\'s <strong>Contents</strong> permission to <strong>Read and write</strong> on this repository, then test again.'));
+        toast(canPush ? 'GitHub connection OK — push allowed.' : 'Connected, but this token cannot push to the repo.', canPush ? 'success' : 'error');
+      })
+      .catch(function (e) {
+        connMessage('bad', '✗ ' + esc(e.message));
+        toast('Connection failed — ' + e.message, 'error');
+      })
+      .then(function () { setBusy(false); });
+  }
+
+  /* ----------------------------------------------------------------- wire */
+  function wire() {
+    $$('.tab').forEach(function (btn) {
+      btn.addEventListener('click', function () { setTab(btn.dataset.tab); });
+    });
+
+    el.btnSettingsToggle.addEventListener('click', function () { openSettings(); });
+    el.btnSettingsClose.addEventListener('click', function () { openSettings(false); });
+    el.btnGuide.addEventListener('click', function () { openGuide(true); });
+    el.btnGuideClose.addEventListener('click', function () { openGuide(false); });
+    el.btnGuideDone.addEventListener('click', function () { openGuide(false); });
+    el.guideModal.addEventListener('click', function (e) { if (e.target === el.guideModal) openGuide(false); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !el.guideModal.classList.contains('hidden')) openGuide(false);
+    });
+
+    $$('[data-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var input = byId(btn.dataset.toggle);
+        if (!input) return;
+        var reveal = input.type === 'password';
+        input.type = reveal ? 'text' : 'password';
+        btn.textContent = reveal ? 'Hide' : 'Show';
+        btn.setAttribute('aria-label', (reveal ? 'Hide' : 'Show') + ' value');
+        btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+      });
+    });
+
+    el.btnSave.addEventListener('click', function () {
+      state.settings = readForm();
+      persistSettings();
+      fillForm();
+      toast(state.settings.saveLocally ? 'Settings saved in this browser.' : 'Settings kept for this session only.', 'success');
+    });
+
+    el.btnClear.addEventListener('click', function () {
+      state.settings = Object.assign({}, DEFAULT_SETTINGS);
+      lsDel(LS.settings);
+      fillForm();
+      el.connResult.classList.add('hidden');
+      toast('Settings cleared.', 'info');
+    });
+
+    el.inSave.addEventListener('change', function () {
+      state.settings = readForm();
+      persistSettings();
+      updateBadges();
+    });
+
+    el.btnTest.addEventListener('click', testConnection);
+
+    $$('[data-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var key = btn.dataset.preset;
+        if (!PRESETS[key]) return;
+        el.promptInput.value = PRESETS[key];
+        lsSet(LS.prompt, PRESETS[key]);
+        el.promptInput.focus();
+        el.promptInput.setSelectionRange(0, 0);
+        el.promptInput.scrollTop = 0;
+        toast('Preset loaded. Tap Generate Code.', 'info', 3000);
+      });
+    });
+
+    el.btnGenerate.addEventListener('click', function () { generate(); });
+
+    el.btnGenPublish.addEventListener('click', function () {
+      generate().then(function (code) { if (code) publish(); });
+    });
+
+    el.btnPublish.addEventListener('click', function () { publish(); });
+
+    el.promptInput.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); generate(); }
+    });
+    el.promptInput.addEventListener('input', function () { lsSet(LS.prompt, el.promptInput.value); });
+    el.commitInput.addEventListener('input', function () { lsSet(LS.commit, el.commitInput.value); });
+
+    el.editor.addEventListener('input', function () {
+      updateCounter();
+      lsSet(LS.code, el.editor.value);
+    });
+    el.editor.addEventListener('keydown', function (e) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        var start = el.editor.selectionStart, end = el.editor.selectionEnd;
+        var value = el.editor.value;
+        el.editor.value = value.slice(0, start) + '  ' + value.slice(end);
+        el.editor.selectionStart = el.editor.selectionEnd = start + 2;
+        updateCounter();
+        lsSet(LS.code, el.editor.value);
+      }
+    });
+
+    el.btnUpload.addEventListener('click', function () { el.fileInput.click(); });
+    el.fileInput.addEventListener('change', function () {
+      var file = el.fileInput.files && el.fileInput.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        setEditorCode(String(reader.result || ''));
+        setTab('editor');
+        toast('Loaded ' + file.name, 'success');
+      };
+      reader.onerror = function () { toast('Could not read that file.', 'error'); };
+      reader.readAsText(file);
+      el.fileInput.value = '';
+    });
+
+    el.btnCopy.addEventListener('click', function () {
+      if (!el.editor.value.trim()) { toast('Nothing to copy yet.', 'error'); return; }
+      copyText(el.editor.value).then(function (ok) {
+        toast(ok ? 'HTML copied to clipboard.' : 'Copy failed — select the code and copy manually.', ok ? 'success' : 'error');
+      });
+    });
+
+    el.btnDownload.addEventListener('click', downloadCode);
+    el.btnReload.addEventListener('click', function () { reloadPreview(); toast('Preview reloaded.', 'info', 1800); });
+    el.btnPreviewRefresh.addEventListener('click', function () { setTab('preview'); reloadPreview(); });
+    el.btnEditFromPreview.addEventListener('click', function () { setTab('editor'); el.editor.focus(); });
+
+    el.btnBannerCopy.addEventListener('click', function () {
+      copyText(el.bannerLink.textContent).then(function (ok) {
+        toast(ok ? 'Live URL copied.' : 'Copy failed — select the link and copy it.', ok ? 'success' : 'error');
+      });
+    });
+    el.btnBannerClose.addEventListener('click', function () { el.successBanner.classList.add('hidden'); });
+
+    el.btnClearRecent.addEventListener('click', function () {
+      if (!state.recent.length) { toast('The recent list is already empty.', 'info', 2000); return; }
+      state.recent = [];
+      lsDel(LS.recent);
+      renderRecent();
+      toast('Recent publishes cleared.', 'info');
+    });
+  }
+
+  /* ----------------------------------------------------------------- init */
+  function init() {
+    cacheEls();
+    var stored = safeParse(lsGet(LS.settings), null);
+    if (stored && typeof stored === 'object') state.settings = Object.assign({}, DEFAULT_SETTINGS, stored);
+    loadRecent();
+    fillForm();
+    el.promptInput.value = lsGet(LS.prompt) || '';
+    el.commitInput.value = lsGet(LS.commit) || '';
+    el.editor.value = lsGet(LS.code) || '';
+    updateCounter();
+    renderPreview();
+    renderRecent();
+    wire();
+    setTab('prompt');
+    if (!state.settings.ghToken || !state.settings.geminiKey) {
+      setTimeout(function () { openSettings(true); }, 350);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
